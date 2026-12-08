@@ -1,0 +1,81 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kritik
+      POSTGRES_USER: kritik
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kritik-local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kritik", "-d", "kritik"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${WEB_HOST:-127.0.0.1}:${WEB_PORT:-8000}:8000"
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      JWT_COOKIE_SECURE: ${JWT_COOKIE_SECURE:-false}
+      POSTGRES_DB: kritik
+      POSTGRES_USER: kritik
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kritik-local}
+      POSTGRES_HOST: db
+      RAWG_API_KEY: ${RAWG_API_KEY:-}
+      IMPORT_RAWG_PAGES: ${IMPORT_RAWG_PAGES:-0}
+      SEED_DEMO: ${SEED_DEMO:-1}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/games/stats/', timeout=3).close()"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  tests:
+    build: .
+    profiles: [test]
+    depends_on:
+      tests-db:
+        condition: service_healthy
+    entrypoint: []
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py check
+        python manage.py makemigrations --check --dry-run
+        exec python manage.py test --verbosity 2 --noinput
+    environment:
+      DJANGO_DEBUG: "false"
+      DJANGO_SECRET_KEY: kritik-test-suite-only-key-for-local-and-ci-runs
+      POSTGRES_DB: kritik
+      POSTGRES_USER: kritik
+      POSTGRES_PASSWORD: kritik-test
+      POSTGRES_HOST: tests-db
+
+  tests-db:
+    image: postgres:16-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: kritik
+      POSTGRES_USER: kritik
+      POSTGRES_PASSWORD: kritik-test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kritik", "-d", "kritik"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

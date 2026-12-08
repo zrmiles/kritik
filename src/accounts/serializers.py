@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 User = get_user_model()
@@ -26,7 +27,10 @@ class RegisterSerializer(serializers.ModelSerializer):
         if password != attrs.pop("password_confirm", None):
             raise serializers.ValidationError({"password_confirm": "Пароли не совпадают."})
         candidate = User(username=attrs.get("username", ""), display_name=attrs.get("display_name", ""))
-        validate_password(password, user=candidate)
+        try:
+            validate_password(password, user=candidate)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"password": error.messages}) from error
         return attrs
 
     def create(self, validated_data):

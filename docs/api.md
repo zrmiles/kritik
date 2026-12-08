@@ -84,7 +84,7 @@ JWT: короткоживущий **access**-токен (5 минут) пере�
 | Метод | Путь | Доступ | Описание |
 | --- | --- | --- | --- |
 | GET | `/games/{id}/reviews/` | все | Рецензии игры, новые сверху. `is_owner` помечает свою рецензию. `helpful_count` — число отметок, `is_helpful` — отметка текущего пользователя (для гостя `false`) |
-| POST | `/reviews/` | токен | Создать: `game_id`, `score`, `text`. Повтор → `400`. Полный контракт с примерами — [interface-contract.md](interface-contract.md) |
+| POST | `/reviews/` | токен | Создать: `game_id`, `score`, `text`. Повтор → `400` с `code: "duplicate_review"`. Ответ в JSON. Полный контракт — [interface-contract.md](interface-contract.md) |
 | GET | `/reviews/{id}/` | автор | Своя рецензия |
 | PATCH | `/reviews/{id}/` | автор | Изменить `score` и/или `text`. Перенести на другую игру нельзя |
 | DELETE | `/reviews/{id}/` | автор | Удалить, `204` |

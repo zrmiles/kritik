@@ -955,8 +955,12 @@ document.addEventListener('click', async (event) => {
     case 'close-dialog':
       store.pending = null;
       return dialog.close();
-    case 'reset':
-      return goCatalog({ ...readFilters(new URLSearchParams()), ordering: currentFilters().ordering });
+    case 'reset': {
+      const defaults = readFilters(new URLSearchParams());
+      const { ordering } = currentFilters();
+      if (SORTS.some(([value]) => value === ordering)) defaults.ordering = ordering;
+      return goCatalog(defaults);
+    }
     case 'more':
       el.disabled = true;
       return loadResults(currentFilters(), { append: true });

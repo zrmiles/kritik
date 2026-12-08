@@ -28,6 +28,13 @@ class AuthFlowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("password_confirm", response.data)
 
+    def test_register_reports_all_weak_password_errors_without_creating_account(self):
+        response = self.register(password="12345", password_confirm="12345")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(len(response.data["password"]), 3)
+        self.assertFalse(User.objects.filter(username="player").exists())
+
     def test_register_rejects_duplicate_username(self):
         self.register()
         self.assertEqual(self.register().status_code, 400)

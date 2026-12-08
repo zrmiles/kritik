@@ -80,7 +80,7 @@ class GameQuerySetMixin:
                 rating_min = Decimal(rating_min)
             except InvalidOperation as exc:
                 raise ValidationError({"rating_min": "Укажите число от 1 до 10."}) from exc
-            if not Decimal(1) <= rating_min <= Decimal(10):
+            if not rating_min.is_finite() or not Decimal(1) <= rating_min <= Decimal(10):
                 raise ValidationError({"rating_min": "Укажите число от 1 до 10."})
             queryset = queryset.filter(average_rating__gte=rating_min)
 
