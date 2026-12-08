@@ -89,7 +89,7 @@ README.md, CHANGELOG.md, LICENSE
 requirements.txt, requirements-dev.txt   зависимости с точными версиями
 .python-version                          версия Python
 pyproject.toml                           настройки Ruff
-Dockerfile, docker-compose.yml           образ приложения и окружение «приложение + PostgreSQL»
+Dockerfile, docker-compose.yaml           образ приложения и окружение «приложение + PostgreSQL»
 docker/entrypoint.sh                     миграции, демо-каталог, необязательный импорт RAWG при старте контейнера
 .github/workflows/pr-checks.yml          проверки pull request в main: линтер, тесты на PostgreSQL, сборка образа
 .github/workflows/ci.yml                 те же проверки после слияния в main
@@ -136,11 +136,11 @@ tests/smoke_test.py                      проверка работоспосо
 
 ### Конфигурация
 
-Настройки задаются переменными окружения в `src/config/settings.py`. Локально они читаются из файла `.env` в корне репозитория (образец: `.env.example`), в Docker передаются через `docker-compose.yml`.
+Настройки задаются переменными окружения в `src/config/settings.py`. Локально они читаются из файла `.env` в корне репозитория (образец: `.env.example`), в Docker передаются через `docker-compose.yaml`.
 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | небезопасный ключ разработки | Подпись сессий и JWT |
+| `DJANGO_SECRET_KEY` | Ключ разработки доступен только при `DJANGO_DEBUG=true` | Подпись сессий и JWT. При выключенной отладке требуется собственный ключ |
 | `DJANGO_DEBUG` | `true` | Режим отладки |
 | `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` | `127.0.0.1,localhost`, пусто | Допустимые адреса |
 | `JWT_COOKIE_SECURE` | `false` | Отправлять refresh-cookie только по HTTPS |
@@ -171,7 +171,7 @@ tests/smoke_test.py                      проверка работоспосо
 
 | Практика | Есть? | Комментарий |
 | --- | --- | --- |
-| Автотесты | Да | 38 тестов Django TestCase в `src/<app>/tests.py`: API, права доступа, фильтры, импорт RAWG с подменой HTTP. Запуск: `cd src && python manage.py test`. Тесты пока не вынесены в `tests/` и не имеют идентификаторов T-n |
+| Автотесты | Да | 47 тестов Django TestCase в `src/<app>/tests.py`: API, права доступа, фильтры, импорт RAWG с подменой HTTP. Запуск: `cd src && python manage.py test`. Тесты пока не вынесены в `tests/` и не имеют идентификаторов T-n |
 | Измерение покрытия | Нет | `coverage` не подключён, процент покрытия неизвестен |
 | Smoke-проверка | Да | `tests/smoke_test.py` добавлен в ЛР 1 |
 | Линтер | Да | Ruff (`pyproject.toml`: правила E, F, W, I, B, UP, DJ), сейчас ошибок нет. Для JavaScript и CSS линтера нет |
@@ -193,7 +193,7 @@ tests/smoke_test.py                      проверка работоспосо
 
 | Issue | Метка | Проблема |
 | --- | --- | --- |
-| [#2](https://github.com/zrmiles/kritik/issues/2) | `bug` | При `DJANGO_DEBUG=false` приложение запускается с небезопасным `SECRET_KEY` по умолчанию: в `settings.py` задан запасной ключ, а в `docker-compose.yml` ключ по умолчанию `docker-local-secret-key-change-me-in-production`. Если забыть задать ключ на сервере, JWT можно подделать. Нужно завершать запуск с ошибкой, если при выключенном DEBUG ключ не задан или совпадает с ключом разработки |
+| [#2](https://github.com/zrmiles/kritik/issues/2) | `bug` | При `DJANGO_DEBUG=false` приложение запускается с небезопасным `SECRET_KEY` по умолчанию: в `settings.py` задан запасной ключ, а в `docker-compose.yaml` ключ по умолчанию `docker-local-secret-key-change-me-in-production`. Если забыть задать ключ на сервере, JWT можно подделать. Нужно завершать запуск с ошибкой, если при выключенном DEBUG ключ не задан или совпадает с ключом разработки |
 | [#3](https://github.com/zrmiles/kritik/issues/3) | `question` | Условия использования RAWG API: требуется ли атрибуция со ссылкой на RAWG на каждой странице, какие лимиты запросов действуют на бесплатном ключе, допускает ли лицензия данных публичное развёртывание. От ответа зависят NFR и раздел о развёртывании |
 | [#4](https://github.com/zrmiles/kritik/issues/4) | `question` | Средняя оценка вычисляется агрегатом `Avg` и `Count` при каждом запросе каталога. На каталоге в тысячи игр и десятки тысяч рецензий сортировка по оценке может стать медленной. Нужно решить, денормализовать ли рейтинг или достаточно индексов, и записать требование к времени ответа |
 | [#5](https://github.com/zrmiles/kritik/issues/5) | `question` | Тесты лежат в `src/<app>/tests.py`, покрытие не измеряется, а подгрузка следующей страницы («Показать ещё») на демо-каталоге из 24 игр не проверяется. Нужно решить, переносить ли тесты в `tests/` и какой порог покрытия задать в ЛР 5 |

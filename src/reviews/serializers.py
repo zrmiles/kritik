@@ -1,11 +1,19 @@
 from django.db import IntegrityError, transaction
-from rest_framework import serializers
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException
 
 from games.models import Game
 
 from .models import Review
 
-DUPLICATE_REVIEW = "Вы уже оставили рецензию на эту игру."
+
+class DuplicateReviewError(APIException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_code = "duplicate_review"
+    default_detail = {
+        "game_id": ["Вы уже оставили рецензию на эту игру."],
+        "code": default_code,
+    }
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -15,7 +23,6 @@ class ReviewSerializer(serializers.ModelSerializer):
         source="game",
         queryset=Game.objects.all(),
         write_only=True,
-        required=False,
     )
 
     class Meta:
@@ -31,10 +38,6 @@ class ReviewSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = ("created_at", "updated_at")
-        extra_kwargs = {
-            "score": {"required": False},
-            "text": {"required": False},
-        }
 
     def get_is_owner(self, review):
         request = self.context.get("request")
@@ -42,19 +45,9 @@ class ReviewSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance is None:
-            missing = {}
-            if "game" not in attrs:
-                missing["game_id"] = "Это поле обязательно."
-            if "score" not in attrs:
-                missing["score"] = "Это поле обязательно."
-            if "text" not in attrs:
-                missing["text"] = "Это поле обязательно."
-            if missing:
-                raise serializers.ValidationError(missing)
-
             request = self.context["request"]
             if Review.objects.filter(author=request.user, game=attrs["game"]).exists():
-                raise serializers.ValidationError({"game_id": DUPLICATE_REVIEW})
+                raise DuplicateReviewError()
         elif "game" in attrs and attrs["game"] != self.instance.game:
             raise serializers.ValidationError({"game_id": "Игру существующей рецензии изменить нельзя."})
         return attrs
@@ -62,11 +55,14 @@ class ReviewSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         # US-5, FR-4: проверка в validate() не спасает от двух одновременных запросов,
         # поэтому нарушение уникальности (author, game) в БД тоже отдаётся как 400, а не 500.
+        author = self.context["request"].user
         try:
             with transaction.atomic():
-                return Review.objects.create(author=self.context["request"].user, **validated_data)
+                return Review.objects.create(author=author, **validated_data)
         except IntegrityError as exc:
-            raise serializers.ValidationError({"game_id": [DUPLICATE_REVIEW]}) from exc
+            if not Review.objects.filter(author=author, game=validated_data["game"]).exists():
+                raise
+            raise DuplicateReviewError() from exc
 
 
 class GameReviewSerializer(ReviewSerializer):

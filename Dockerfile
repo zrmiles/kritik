@@ -2,7 +2,8 @@ FROM python:3.13.3-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    DJANGO_DEBUG=false
 
 WORKDIR /app
 
@@ -11,7 +12,9 @@ RUN pip install -r requirements.txt
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY src/ .
-RUN DJANGO_DEBUG=false python manage.py collectstatic --noinput \
+# Ключ нужен только для чтения настроек на шаге collectstatic.
+RUN DJANGO_SECRET_KEY="$(python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')" \
+    python manage.py collectstatic --noinput \
     && chmod +x /usr/local/bin/entrypoint.sh \
     && useradd --create-home kritik \
     && chown -R kritik /app

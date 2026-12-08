@@ -77,6 +77,7 @@ class CatalogFilterTests(TestCase):
             ("year_from=2022&year_to=2020", "year_to"),
             ("rating_min=11", "rating_min"),
             ("rating_min=x", "rating_min"),
+            ("rating_min=NaN", "rating_min"),
         ]:
             response = self.client.get(f"/api/games/?{query}")
             self.assertEqual(response.status_code, 400, query)

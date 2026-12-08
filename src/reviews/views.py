@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -52,6 +53,7 @@ class ReviewHelpfulView(APIView):
 class ReviewCreateView(CreateAPIView):
     serializer_class = ReviewSerializer
     permission_classes = (IsAuthenticated,)
+    renderer_classes = (JSONRenderer,)
 
 
 class ReviewDetailView(RetrieveUpdateDestroyAPIView):

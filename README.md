@@ -33,7 +33,7 @@
 | Frontend | HTML, CSS, JavaScript (ES-модули, без сборщика), Fetch API |
 | Внешний API | [RAWG Video Games Database](https://rawg.io/apidocs) |
 | Инфраструктура | Docker, docker compose, gunicorn, WhiteNoise |
-| Качество | Django TestCase (42 теста), Ruff, GitHub Actions |
+| Качество | Автотесты Django, Ruff, GitHub Actions |
 
 ## Запуск
 
@@ -47,15 +47,21 @@
 
 Ключ RAWG не нужен: без него загружается демо-каталог из 24 игр.
 
-### Запуск в Docker (PostgreSQL + gunicorn), 3 команды
+### Запуск в Docker (PostgreSQL + Gunicorn)
+
+Для защиты используйте версию `lab-6` из [инструкции по демонстрации](docs/05-deployment.md). Из корня репозитория выполните:
 
 ```bash
-git clone https://github.com/zrmiles/kritik.git kritik
-cd kritik
-docker compose up --build
+docker compose config --quiet
+docker compose run --build --rm -T tests
+docker compose up --build app
 ```
 
-При старте контейнер применяет миграции и загружает демо-каталог. Приложение открывается на <http://localhost:8000/>. Если порт 8000 занят, запустите `WEB_PORT=8080 docker compose up --build`. Для входа в админку создайте суперпользователя: `docker compose exec web python manage.py createsuperuser`.
+`tests` завершает работу после вывода `Ran 47 tests` и `OK`. Для него Compose запускает отдельную PostgreSQL, а Django создаёт и удаляет временную тестовую базу. Сервис `app` остаётся запущенным. При старте он применяет миграции и загружает демо-каталог. Откройте <http://127.0.0.1:8000/> и убедитесь, что в каталоге доступно 24 игры. Если порт 8000 занят, выполните `WEB_PORT=8080 docker compose up --build app` и откройте порт 8080.
+
+Для стандартного запуска `.env` не нужен. Подготовка администратора, демонстрационных данных и остановка описаны в [инструкции по демонстрации](docs/05-deployment.md). В [матрице приёмки](docs/04-testing.md) указано, как проверить каждое обязательное требование.
+
+Этот запуск предназначен для локальной работы. Compose включает отладку и публикует порт только на `127.0.0.1`. Для запуска с `DJANGO_DEBUG=false` задайте в `.env` собственный случайный `DJANGO_SECRET_KEY`. Сгенерировать его можно командой `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. Для доступа с другого компьютера выключите отладку и настройте `WEB_HOST`, `DJANGO_ALLOWED_HOSTS` и `DJANGO_CSRF_TRUSTED_ORIGINS` под своё окружение. Оставьте `127.0.0.1` в `DJANGO_ALLOWED_HOSTS` для проверки готовности контейнера.
 
 ### Запуск без Docker (SQLite), 5 команд
 
@@ -109,20 +115,20 @@ python manage.py import_rawg --search "hollow knight" --details    # с опис
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt                   # зависимости приложения + ruff
 ruff check .                                          # линтер
-cd src && python manage.py test                       # все 42 автотеста (SQLite, без Docker и ключа RAWG)
+cd src && python manage.py test                       # все автотесты (SQLite, без Docker и ключа RAWG)
 python manage.py test reviews.tests.ReviewContractTests   # только тесты контракта POST /api/reviews/ (ЛР 4)
 ```
 
-Внешние сервисы в тестах не нужны: RAWG API подменяется заглушкой (`unittest.mock`), база — временная SQLite. Чтобы прогнать тесты на PostgreSQL, как в CI, задайте переменные `POSTGRES_*` (см. «Запуск без Docker»).
+При запуске без Docker Django использует временную SQLite. Для прогона на PostgreSQL 16, как в CI, выполните `docker compose run --build --rm -T tests`. Тесты подменяют внешний RAWG API через `unittest.mock` и работают без ключа.
 
 **GitHub Actions.**
 
 | Workflow | Когда запускается | Задания |
 | --- | --- | --- |
-| [`.github/workflows/pr-checks.yml`](.github/workflows/pr-checks.yml) | `pull_request` в `main`: открытие (`opened`), новые коммиты (`synchronize`), повторное открытие | `lint` — `ruff check`; `test` — `manage.py check`, проверка миграций, все тесты на PostgreSQL 16; `docker` — сборка образа |
+| [`.github/workflows/pr-checks.yml`](.github/workflows/pr-checks.yml) | `pull_request` в `main`: открытие (`opened`), новые коммиты (`synchronize`), повторное открытие | `lint` — Ruff, `test` — конфигурация Compose, проверки Django и тесты на PostgreSQL 16 через Compose, `docker` — сборка, запуск `app` и smoke-тест |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | `push` в `main` (после слияния) | те же проверки для итогового состояния `main` |
 
-Слить pull request в `main` можно только после успешных заданий `test` и `docker`. Чек-лист ручной проверки — в [docs/testing.md](docs/testing.md).
+Слить pull request в `main` можно только после успешных заданий `test` и `docker`. В [матрице приёмки](docs/04-testing.md) описаны проверки выпуска, в [docs/testing.md](docs/testing.md) доступен расширенный ручной чек-лист.
 
 ## API
 
@@ -156,7 +162,8 @@ README.md                описание, запуск, статус требо
 CHANGELOG.md             история изменений
 LICENSE                  лицензия MIT
 docs/00-project.md       паспорт проекта, структура, карта функций, практики, план на семестр
-docs/03-…05-*.md         архитектура, тестирование, выпуск (ЛР 4–6)
+docs/04-testing.md       матрица приёмки обязательных требований (ЛР 6)
+docs/05-deployment.md    подготовка и демонстрация выпуска (ЛР 6)
 docs/adr/                архитектурные решения (ЛР 4)
 docs/01-requirements.md  требования FR/NFR, сценарии US, модели системы (ЛР 2)
 docs/02-validation.md    запрос CR-1 и протокол проверки (ЛР 5)
@@ -172,7 +179,7 @@ src/reviews/             рецензии и права автора
 src/saved_games/         личный список
 src/frontend/            шаблон страницы и статика: css/kritik.css, js/app.js, js/api.js, js/ui.js
 tests/                   smoke-тест (автотесты Django в src/<app>/tests.py)
-docker/, Dockerfile, docker-compose.yml, .github/workflows/   инфраструктура и CI (pr-checks.yml, ci.yml)
+docker/, Dockerfile, docker-compose.yaml, .github/workflows/   инфраструктура и CI (pr-checks.yml, ci.yml)
 ```
 
 Подробный разбор структуры, точек входа и конфигурации приведён в [docs/00-project.md](docs/00-project.md).
@@ -190,27 +197,27 @@ docker/, Dockerfile, docker-compose.yml, .github/workflows/   инфрастру
 
 ## Статус требований
 
-Спецификация — [docs/01-requirements.md](docs/01-requirements.md) (версия 1.0): требования FR-n и ограничения NFR-n, пользовательские сценарии US-n и модели системы. Таблица обновляется в каждой следующей работе.
+Спецификация — [docs/01-requirements.md](docs/01-requirements.md). Для обязательных требований зафиксированы сценарии и результаты в [матрице приёмки ЛР 6](docs/04-testing.md).
 
 | № | Требование | Приоритет | Состояние | Сценарии |
 | --- | --- | --- | --- | --- |
-| FR-1 | Регистрация, вход, выход, сессия до 7 дней | обязательно | ✅ уже есть | US-1, US-2 |
-| FR-2 | Поиск по названию, совместные фильтры, пять сортировок, ссылка на выдачу | обязательно | ✅ уже есть | US-3 |
-| FR-3 | Страница игры: оценка сообщества, гистограмма, рецензии, похожие игры | обязательно | ✅ уже есть | US-4 |
-| FR-4 | Своя рецензия: создать, изменить, удалить с пересчётом оценки | обязательно | ✅ уже есть | US-5, US-6 |
-| FR-5 | Личный список «сыграть позже» | обязательно | ✅ уже есть | US-7 |
+| FR-1 | Регистрация, вход, выход, сессия до 7 дней | обязательно | ✅ проверено в ЛР 6 | US-1, US-2 |
+| FR-2 | Поиск по названию, совместные фильтры, пять сортировок, ссылка на выдачу | обязательно | ✅ проверено в ЛР 6 | US-3 |
+| FR-3 | Страница игры: оценка сообщества, гистограмма, рецензии, похожие игры | обязательно | ✅ проверено в ЛР 6 | US-4 |
+| FR-4 | Своя рецензия: создать, изменить, удалить с пересчётом оценки | обязательно | ✅ проверено в ЛР 6 | US-5, US-6 |
+| FR-5 | Личный список «сыграть позже» | обязательно | ✅ проверено в ЛР 6 | US-7 |
 | FR-6 | Публичная страница пользователя с его рецензиями | желательно | 🔧 нужно доработать | US-8 |
 | FR-7 | Рейтинг сообщества и сводка каталога на главной | желательно | ✅ уже есть | US-9 |
-| FR-8 | Импорт игр из RAWG без дубликатов, журнал импорта | обязательно | ✅ уже есть | US-10 |
-| FR-9 | Администрирование каталога и модерация рецензий | обязательно | ✅ уже есть | US-11 |
-| FR-10 | Отметка «Полезно» и сортировка рецензий по полезности | обязательно | ✅ реализовано в ЛР 5 | [US-12, US-13](docs/02-validation.md#cr-1-отметки-полезности-рецензий) |
+| FR-8 | Импорт игр из RAWG без дубликатов, журнал импорта | обязательно | ✅ проверено в ЛР 6 | US-10 |
+| FR-9 | Администрирование каталога и модерация рецензий | обязательно | ✅ проверено в ЛР 6 | US-11 |
+| FR-10 | Отметка «Полезно» и сортировка рецензий по полезности | обязательно | ✅ повторно проверено в ЛР 6 | [US-12, US-13](docs/02-validation.md#cr-1-отметки-полезности-рецензий) |
 | NFR-1 | Браузеры Chrome, Firefox, Safari, Edge; ширина 360–1920 px без горизонтальной прокрутки | — | ✅ уже есть | — |
 | NFR-2 | Каталог 1000 игр / 10 000 рецензий: ответ API ≤ 500 мс (p95), главная ≤ 2 с | — | 🔧 нужно доработать ([#4](https://github.com/zrmiles/kritik/issues/4)) | — |
-| NFR-3 | Хэши паролей, refresh-токен в `HttpOnly`-cookie, доступ только владельца, обязательный `SECRET_KEY` без DEBUG | — | 🔧 нужно доработать ([#2](https://github.com/zrmiles/kritik/issues/2)) | — |
+| NFR-3 | Хэши паролей, refresh-токен в `HttpOnly`-cookie, доступ только владельца, обязательный `SECRET_KEY` без DEBUG | — | ✅ уже есть | — |
 | NFR-4 | Python 3.13, Django 5.2, PostgreSQL 16; запуск тремя командами за ≤ 5 минут без ключа RAWG | — | ✅ уже есть | — |
 | NFR-5 | Сайт работает без RAWG, данные RAWG показываются со ссылкой на источник | — | ✅ уже есть ([#3](https://github.com/zrmiles/kritik/issues/3)) | — |
 
-Итого: 8 из 10 FR и 3 из 5 NFR выполнены.
+Выполнены все 8 обязательных FR и 9 из 10 FR в целом. По спецификации выполнены 4 из 5 NFR.
 
 ## Правила ведения репозитория
 
@@ -224,4 +231,4 @@ docker/, Dockerfile, docker-compose.yml, .github/workflows/   инфрастру
 
 - Без ключа RAWG каталог состоит из 24 игр демо-набора с демо-рецензиями от учётных записей `*-demo`, у которых нет пароля и в которые нельзя войти.
 - Обложки RAWG загружаются напрямую с их CDN. Если обложки нет, показывается типографская обложка.
-- В планах: полезность рецензий, публичные профили, рекомендации на основе оценок.
+- В планах — публичные профили и рекомендации на основе оценок.

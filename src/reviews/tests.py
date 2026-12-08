@@ -12,6 +12,7 @@ from .serializers import ReviewSerializer
 User = get_user_model()
 TEXT = "Достаточно длинный текст рецензии."
 EXAMPLE_TEXT = "Душная, но гениальная игра про чуму и выбор."
+DUPLICATE_ERROR = {"game_id": ["Вы уже оставили рецензию на эту игру."], "code": "duplicate_review"}
 
 
 class ReviewCrudTests(TestCase):
@@ -59,7 +60,7 @@ class ReviewCrudTests(TestCase):
         self.create()
         response = self.create()
         self.assertEqual(response.status_code, 400)
-        self.assertIn("game_id", response.data)
+        self.assertEqual(response.json(), DUPLICATE_ERROR)
 
     def test_one_review_per_game_race(self):
         # US-5: второй одновременный запрос проходит validate() раньше, чем первый сохранён.
@@ -68,7 +69,7 @@ class ReviewCrudTests(TestCase):
         with mock.patch.object(ReviewSerializer, "validate", lambda serializer, attrs: attrs):
             response = self.create(score=3)
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data, {"game_id": ["Вы уже оставили рецензию на эту игру."]})
+        self.assertEqual(response.json(), DUPLICATE_ERROR)
         self.assertEqual(Review.objects.get().score, 8)
 
     def test_validation(self):
@@ -152,11 +153,41 @@ class ReviewContractTests(TestCase):
         response = self.publish(score=8, text="Вторая попытка написать рецензию на Мор.")
 
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data, {"game_id": ["Вы уже оставили рецензию на эту игру."]})
+        self.assertEqual(response.json(), DUPLICATE_ERROR)
         card = self.game_card()
         self.assertEqual(card["average_rating"], "7.75")
         self.assertEqual(card["review_count"], 4)
         self.assertEqual(Review.objects.get(author=self.anna).score, 9)
+
+    def test_reports_missing_and_invalid_fields_in_one_response(self):
+        response = self.client.post("/api/reviews/", {"score": 11}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {
+                "game_id": ["Обязательное поле."],
+                "score": ["Убедитесь, что это значение меньше либо равно 10."],
+                "text": ["Обязательное поле."],
+            },
+        )
+
+        unknown_pk = Game.objects.latest("pk").pk + 1
+        response = self.publish(game_id=unknown_pk)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {"game_id"})
+        self.assertFalse(Review.objects.filter(author=self.anna).exists())
+
+    def test_rejects_non_json_accept_header_with_a_json_error(self):
+        response = self.client.post(
+            "/api/reviews/",
+            {"game_id": self.game.pk, "score": 9, "text": EXAMPLE_TEXT},
+            format="json",
+            HTTP_ACCEPT="text/html",
+        )
+        self.assertEqual(response.status_code, 406)
+        self.assertEqual(response.headers["Content-Type"], "application/json")
+        self.assertIn("detail", response.json())
+        self.assertFalse(Review.objects.filter(author=self.anna).exists())
 
     def test_score_boundaries(self):
         """Граничные значения оценки: 1 и 10 принимаются, 0 и 11 — нет."""

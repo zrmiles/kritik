@@ -3,6 +3,7 @@ import warnings
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # BASE_DIR — каталог src/ с кодом, PROJECT_DIR — корень репозитория (там лежит .env).
@@ -10,8 +11,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_DIR = BASE_DIR.parent
 load_dotenv(PROJECT_DIR / ".env")
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-local-development-key-do-not-use-in-production")
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+DEVELOPMENT_SECRET_KEY = "unsafe-local-development-key-do-not-use-in-production"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not DEBUG and SECRET_KEY.strip() in (
+    "",
+    DEVELOPMENT_SECRET_KEY,
+    "docker-local-secret-key-change-me-in-production",
+    "change-me-for-local-development-at-least-32-chars",
+):
+    raise ImproperlyConfigured("При DJANGO_DEBUG=false задайте собственный DJANGO_SECRET_KEY.")
+if DEBUG and not SECRET_KEY.strip():
+    SECRET_KEY = DEVELOPMENT_SECRET_KEY
 
 
 def env_list(name, default=""):

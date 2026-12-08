@@ -1,4 +1,4 @@
-# ЛР 4: автоматические проверки pull request в main.
+# Автоматические проверки pull request в main.
 # Запускается при открытии pull request (opened), при добавлении в него коммитов (synchronize)
 # и при повторном открытии (reopened). Имена заданий test и docker обязательны для слияния в main.
 name: PR checks
@@ -30,41 +30,13 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: kritik
-          POSTGRES_USER: kritik
-          POSTGRES_PASSWORD: kritik
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U kritik -d kritik"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DJANGO_SECRET_KEY: ci-secret-key-that-is-long-enough-for-jwt
-      POSTGRES_DB: kritik
-      POSTGRES_USER: kritik
-      POSTGRES_PASSWORD: kritik
-      POSTGRES_HOST: localhost
     steps:
       - name: Получить код
         uses: actions/checkout@v4
-      - name: Подготовить Python
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: ".python-version"
-          cache: pip
-      - name: Установить зависимости
-        run: pip install -r requirements-dev.txt
-      - name: Проверка конфигурации и миграций
-        working-directory: src
-        run: |
-          python manage.py check
-          python manage.py makemigrations --check --dry-run
-      - name: Тесты (PostgreSQL)
-        working-directory: src
-        run: python manage.py test --verbosity 2
+      - name: Проверить конфигурацию Compose
+        run: docker compose config --quiet
+      - name: Автотесты в Compose (PostgreSQL)
+        run: docker compose run --build --rm -T tests
 
   docker:
     runs-on: ubuntu-24.04
@@ -72,5 +44,13 @@ jobs:
     steps:
       - name: Получить код
         uses: actions/checkout@v4
-      - name: Сборка образа
-        run: docker build -t kritik:pr .
+      - name: Собрать и запустить приложение
+        run: docker compose up --build --wait --wait-timeout 120 app
+      - name: Проверить HTTP и публикацию рецензии
+        run: python3 tests/smoke_test.py http://127.0.0.1:8000
+      - name: Журнал приложения при ошибке
+        if: failure()
+        run: docker compose logs app db
+      - name: Остановить сервисы
+        if: always()
+        run: docker compose down
