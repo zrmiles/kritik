@@ -29,6 +29,7 @@ const store = {
   pending: null,
   seq: 0,
   reviewSort: 'new',
+  pendingVotes: new Set(),
 };
 
 function readPref(key, fallback) {
@@ -553,6 +554,10 @@ function reviewItem(review, { own = false, confirming = false } = {}) {
         <span class="review__date mono">${ago(review.created_at)}${edited ? ' · изменено' : ''}</span>
       </div>
       <p class="review__text">${esc(review.text)}</p>
+      <button class="btn btn--ghost btn--small review__vote" type="button" data-action="review-helpful"
+        data-id="${review.id}" aria-pressed="${review.is_helpful}"
+        ${own ? 'disabled title="Нельзя отметить свою рецензию"' : ''}
+        ${store.pendingVotes.has(review.id) ? 'aria-disabled="true"' : ''}>Полезно: ${review.helpful_count}</button>
       ${actions}
     </div>
   </article>`;
@@ -581,19 +586,32 @@ function reviewForm(existing) {
   </form>`;
 }
 
-const REVIEW_SORTS = [['new', 'новые'], ['high', 'высокие'], ['low', 'низкие']];
+const REVIEW_SORTS = [['new', 'новые'], ['high', 'высокие'], ['low', 'низкие'], ['helpful', 'полезные']];
 
 function sortReviews(list) {
   const sorted = list.slice();
   if (store.reviewSort === 'high') sorted.sort((a, b) => b.score - a.score);
   if (store.reviewSort === 'low') sorted.sort((a, b) => a.score - b.score);
+  if (store.reviewSort === 'helpful') sorted.sort((a, b) => b.helpful_count - a.helpful_count);
   return sorted;
 }
 
+function gameReviewItems(reviews, { editing, confirming }) {
+  if (!reviews.length) return '<div class="state"><p>Рецензий пока нет. Ваша может стать первой.</p></div>';
+
+  const visible = reviews.filter((review) => !editing || !review.is_owner);
+  const ordered = sortReviews(visible);
+  if (store.reviewSort !== 'helpful') {
+    // В обычных сортировках оставляем рецензию автора рядом с формой.
+    ordered.sort((a, b) => Number(b.is_owner) - Number(a.is_owner));
+  }
+  return ordered.map((review) => reviewItem(review, { own: review.is_owner, confirming })).join('');
+}
+
 function renderGame(game, reviews, related, { editing = false, confirming = false } = {}) {
-  store.gamePage = { game, reviews, related };
+  const reviewOptions = { editing, confirming };
+  store.gamePage = { game, reviews, related, reviewOptions };
   const own = reviews.find((review) => review.is_owner);
-  const others = sortReviews(reviews.filter((review) => !review.is_owner));
   const saved = isSaved(game);
   const source = game.data_source === 'rawg' && game.source_url
     ? `<a href="${esc(game.source_url)}" target="_blank" rel="noopener">RAWG.io ↗</a>`
@@ -606,12 +624,6 @@ function renderGame(game, reviews, related, { editing = false, confirming = fals
   } else if (!own || editing) {
     writeSlot = reviewForm(editing ? own : null);
   }
-
-  const ownBlock = own && !editing ? reviewItem(own, { own: true, confirming }) : '';
-  const list = others.map((review) => reviewItem(review)).join('');
-  const empty = !own && !others.length
-    ? '<div class="state"><p>Рецензий пока нет. Ваша может стать первой.</p></div>'
-    : '';
 
   view.innerHTML = `
     <nav class="crumbs mono" aria-label="Навигация">
@@ -644,10 +656,10 @@ function renderGame(game, reviews, related, { editing = false, confirming = fals
         <p class="lede${game.description ? '' : ' lede--empty'}">${esc(game.description || 'Описание игры пока не добавлено.')}</p>
         <div class="section-head" id="reviews-head">
           <h2>Рецензии <span class="mono">${reviews.length || ''}</span></h2>
-          ${others.length > 1 ? `<div class="sorts">${REVIEW_SORTS.map(([value, label]) => `<button type="button" data-review-sort="${value}" aria-pressed="${store.reviewSort === value}">${label}</button>`).join('')}</div>` : ''}
+          ${reviews.length > 1 ? `<div class="sorts">${REVIEW_SORTS.map(([value, label]) => `<button type="button" data-review-sort="${value}" aria-pressed="${store.reviewSort === value}">${label}</button>`).join('')}</div>` : ''}
         </div>
         <div id="write-slot">${writeSlot}</div>
-        <div class="reviews">${ownBlock}${list}${empty}</div>
+        <div class="reviews" id="game-reviews">${gameReviewItems(reviews, reviewOptions)}</div>
       </div>
       <aside>
         <div class="aside-note">
@@ -670,6 +682,40 @@ function renderGame(game, reviews, related, { editing = false, confirming = fals
 }
 
 const firstGenreName = (game) => game.genres[0]?.name || '';
+
+async function setReviewHelpful(button) {
+  const user = auth.user;
+  if (!user) return openAuth('login', 'Войдите, чтобы отмечать полезные рецензии.');
+
+  const id = Number(button.dataset.id);
+  const { game, reviews } = store.gamePage;
+  const review = reviews.find((item) => item.id === id);
+  if (!review || review.is_owner || store.pendingVotes.has(id)) return;
+
+  store.pendingVotes.add(id);
+  button.setAttribute('aria-disabled', 'true');
+  try {
+    const vote = await api.setReviewHelpful(id, !review.is_helpful);
+    if (store.screen === `game:${game.id}` && auth.user?.id === user.id) {
+      const current = store.gamePage.reviews.find((item) => item.id === id);
+      if (current) Object.assign(current, vote);
+    }
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    store.pendingVotes.delete(id);
+    if (store.screen === `game:${game.id}`) paintGameReviews();
+  }
+}
+
+function paintGameReviews() {
+  const list = document.getElementById('game-reviews');
+  if (!list) return;
+  const focusedVote = list.querySelector('[data-action="review-helpful"]:focus')?.dataset.id;
+  const { reviews, reviewOptions } = store.gamePage;
+  list.innerHTML = gameReviewItems(reviews, reviewOptions);
+  if (focusedVote) list.querySelector(`[data-action="review-helpful"][data-id="${focusedVote}"]`)?.focus();
+}
 
 async function reloadGame(message) {
   const { game } = store.gamePage;
@@ -882,8 +928,10 @@ document.addEventListener('click', async (event) => {
   }
   if (dataset.reviewSort) {
     store.reviewSort = dataset.reviewSort;
-    const { game, reviews, related } = store.gamePage;
-    renderGame(game, reviews, related);
+    for (const button of view.querySelectorAll('[data-review-sort]')) {
+      button.setAttribute('aria-pressed', String(button === el));
+    }
+    paintGameReviews();
     return document.getElementById('reviews-head')?.scrollIntoView({ block: 'start' });
   }
   if (dataset.score) {
@@ -925,6 +973,8 @@ document.addEventListener('click', async (event) => {
       slot.scrollIntoView({ block: 'center' });
       return slot.querySelector('textarea')?.focus({ preventScroll: true });
     }
+    case 'review-helpful':
+      return setReviewHelpful(el);
     case 'edit-review': {
       const { game, reviews, related } = store.gamePage;
       renderGame(game, reviews, related, { editing: true });

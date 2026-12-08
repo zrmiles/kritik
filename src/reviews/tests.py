@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from games.models import Game
 
-from .models import Review
+from .models import Review, ReviewVote
 from .serializers import ReviewSerializer
 
 User = get_user_model()
@@ -193,3 +193,68 @@ class ReviewContractTests(TestCase):
             {"text": ["Убедитесь, что это значение содержит не менее 10 символов (сейчас 2)."]},
         )
         self.assertEqual(self.game_card()["review_count"], 3)
+
+
+class ReviewHelpfulTests(TestCase):
+    """CR-1, FR-10, US-12: полезность рецензий через публичный API."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = User.objects.create_user("author")
+        cls.reader = User.objects.create_user("reader")
+        cls.other = User.objects.create_user("other")
+        cls.game = Game.objects.create(slug="hades", title="Hades")
+        cls.review = Review.objects.create(author=cls.author, game=cls.game, score=8, text=TEXT)
+        cls.newer_review = Review.objects.create(author=cls.other, game=cls.game, score=9, text=TEXT)
+        cls.vote_url = f"/api/reviews/{cls.review.pk}/helpful/"
+        cls.reviews_url = f"/api/games/{cls.game.pk}/reviews/"
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.reader)
+
+    def test_put_and_delete_are_idempotent(self):
+        ReviewVote.objects.create(review=self.review, user=self.other)
+
+        for _ in range(2):
+            response = self.client.put(self.vote_url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"helpful_count": 2, "is_helpful": True})
+        self.assertEqual(self.review.votes.count(), 2)
+
+        reviews = self.client.get(self.reviews_url).json()
+        self.assertEqual([review["id"] for review in reviews], [self.newer_review.pk, self.review.pk])
+        self.assertEqual((reviews[1]["helpful_count"], reviews[1]["is_helpful"]), (2, True))
+        self.assertEqual((reviews[0]["helpful_count"], reviews[0]["is_helpful"]), (0, False))
+        guest_review = APIClient().get(self.reviews_url).json()[1]
+        self.assertEqual((guest_review["helpful_count"], guest_review["is_helpful"]), (2, False))
+
+        for _ in range(2):
+            response = self.client.delete(self.vote_url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"helpful_count": 1, "is_helpful": False})
+        self.assertEqual(self.review.votes.get().user, self.other)
+
+    def test_author_cannot_vote_for_own_review(self):
+        self.client.force_authenticate(self.author)
+
+        response = self.client.put(self.vote_url)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"detail": "Нельзя отметить свою рецензию как полезную."})
+        self.assertFalse(self.review.votes.exists())
+        self.assertEqual(self.client.get(self.reviews_url).json()[1]["helpful_count"], 0)
+
+    def test_guest_cannot_vote_and_missing_review_returns_404(self):
+        guest = APIClient()
+        self.assertEqual(guest.put(self.vote_url).status_code, 401)
+        self.assertEqual(guest.delete(self.vote_url).status_code, 401)
+        self.assertEqual(self.client.put("/api/reviews/9999/helpful/").status_code, 404)
+        self.assertFalse(ReviewVote.objects.exists())
+
+    def test_vote_is_deleted_with_review(self):
+        self.assertEqual(self.client.put(self.vote_url).status_code, 200)
+        self.client.force_authenticate(self.author)
+
+        self.assertEqual(self.client.delete(f"/api/reviews/{self.review.pk}/").status_code, 204)
+        self.assertFalse(ReviewVote.objects.exists())

@@ -69,6 +69,14 @@ class ReviewSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"game_id": [DUPLICATE_REVIEW]}) from exc
 
 
+class GameReviewSerializer(ReviewSerializer):
+    helpful_count = serializers.IntegerField(read_only=True)
+    is_helpful = serializers.BooleanField(read_only=True)
+
+    class Meta(ReviewSerializer.Meta):
+        fields = (*ReviewSerializer.Meta.fields, "helpful_count", "is_helpful")
+
+
 class ReviewGameSerializer(serializers.ModelSerializer):
     class Meta:
         model = Game

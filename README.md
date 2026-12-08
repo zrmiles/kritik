@@ -159,6 +159,8 @@ docs/00-project.md       паспорт проекта, структура, ка
 docs/03-…05-*.md         архитектура, тестирование, выпуск (ЛР 4–6)
 docs/adr/                архитектурные решения (ЛР 4)
 docs/01-requirements.md  требования FR/NFR, сценарии US, модели системы (ЛР 2)
+docs/02-validation.md    запрос CR-1 и протокол проверки (ЛР 5)
+docs/03-architecture.md  схема компонентов для CR-1 (ЛР 5)
 docs/interface-contract.md   контракт операции POST /api/reviews/ (US-5, FR-4) с примерами (ЛР 3)
 docs/diagrams/           диаграммы: исходники PlantUML (*.puml) и PNG
 docs/api.md, architecture.md, backlog.md, testing.md, process.md   документация, написанная до ЛР 1
@@ -169,7 +171,7 @@ src/games/               игры, жанры, платформы, фильтр�
 src/reviews/             рецензии и права автора
 src/saved_games/         личный список
 src/frontend/            шаблон страницы и статика: css/kritik.css, js/app.js, js/api.js, js/ui.js
-tests/                   smoke-тест (автотесты пока в src/<app>/tests.py, перенос в ЛР 5)
+tests/                   smoke-тест (автотесты Django в src/<app>/tests.py)
 docker/, Dockerfile, docker-compose.yml, .github/workflows/   инфраструктура и CI (pr-checks.yml, ci.yml)
 ```
 
@@ -201,7 +203,7 @@ docker/, Dockerfile, docker-compose.yml, .github/workflows/   инфрастру
 | FR-7 | Рейтинг сообщества и сводка каталога на главной | желательно | ✅ уже есть | US-9 |
 | FR-8 | Импорт игр из RAWG без дубликатов, журнал импорта | обязательно | ✅ уже есть | US-10 |
 | FR-9 | Администрирование каталога и модерация рецензий | обязательно | ✅ уже есть | US-11 |
-| FR-10 | Отметка «Полезно» и сортировка рецензий по полезности | обязательно | 🆕 нужно сделать | US-12, US-13 |
+| FR-10 | Отметка «Полезно» и сортировка рецензий по полезности | обязательно | ✅ реализовано в ЛР 5 | [US-12, US-13](docs/02-validation.md#cr-1-отметки-полезности-рецензий) |
 | NFR-1 | Браузеры Chrome, Firefox, Safari, Edge; ширина 360–1920 px без горизонтальной прокрутки | — | ✅ уже есть | — |
 | NFR-2 | Каталог 1000 игр / 10 000 рецензий: ответ API ≤ 500 мс (p95), главная ≤ 2 с | — | 🔧 нужно доработать ([#4](https://github.com/zrmiles/kritik/issues/4)) | — |
 | NFR-3 | Хэши паролей, refresh-токен в `HttpOnly`-cookie, доступ только владельца, обязательный `SECRET_KEY` без DEBUG | — | 🔧 нужно доработать ([#2](https://github.com/zrmiles/kritik/issues/2)) | — |
