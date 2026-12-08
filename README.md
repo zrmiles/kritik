@@ -33,7 +33,7 @@
 | Frontend | HTML, CSS, JavaScript (ES-модули, без сборщика), Fetch API |
 | Внешний API | [RAWG Video Games Database](https://rawg.io/apidocs) |
 | Инфраструктура | Docker, docker compose, gunicorn, WhiteNoise |
-| Качество | Django TestCase (38 тестов), Ruff, GitHub Actions |
+| Качество | Django TestCase (42 теста), Ruff, GitHub Actions |
 
 ## Запуск
 
@@ -109,7 +109,7 @@ python manage.py import_rawg --search "hollow knight" --details    # с опис
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt                   # зависимости приложения + ruff
 ruff check .                                          # линтер
-cd src && python manage.py test                       # все 38 автотестов (SQLite, без Docker и ключа RAWG)
+cd src && python manage.py test                       # все 42 автотеста (SQLite, без Docker и ключа RAWG)
 python manage.py test reviews.tests.ReviewContractTests   # только тесты контракта POST /api/reviews/ (ЛР 4)
 ```
 
