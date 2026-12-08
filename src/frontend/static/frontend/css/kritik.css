@@ -430,6 +430,10 @@ main { padding-bottom: 72px; outline: none; }
 .review__badge { color: var(--accent); }
 .review__text { margin: 8px 0 0; font: 400 18px/1.55 var(--serif); max-width: 68ch; white-space: pre-line; overflow-wrap: anywhere; }
 .review__actions { display: flex; gap: 16px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.review__vote { margin-top: 12px; }
+.review__vote[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.review__vote[aria-disabled="true"] { opacity: .5; cursor: progress; }
+.review__vote:disabled { background: transparent; border-color: var(--rule); color: var(--ink-3); cursor: default; }
 .review__game { font: 700 24px/1.05 var(--display); text-decoration: none; }
 .review-sorts { display: flex; gap: 14px; }
 

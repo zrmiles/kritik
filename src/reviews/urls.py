@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import GameReviewListView, MyReviewListView, ReviewCreateView, ReviewDetailView
+from .views import GameReviewListView, MyReviewListView, ReviewCreateView, ReviewDetailView, ReviewHelpfulView
 
 app_name = "reviews"
 
@@ -15,4 +15,5 @@ me_urlpatterns = [
 urlpatterns = [
     path("", ReviewCreateView.as_view(), name="create"),
     path("<int:pk>/", ReviewDetailView.as_view(), name="detail"),
+    path("<int:pk>/helpful/", ReviewHelpfulView.as_view(), name="helpful"),
 ]

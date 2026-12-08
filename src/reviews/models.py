@@ -22,3 +22,14 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.author} — {self.game}: {self.score}/10"
+
+
+class ReviewVote(models.Model):
+    review = models.ForeignKey(Review, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="review_votes")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("review", "user"), name="unique_review_vote_user")]
+
+    def __str__(self):
+        return f"Отметка {self.user_id} для рецензии {self.review_id}"

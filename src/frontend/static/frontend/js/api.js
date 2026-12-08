@@ -153,6 +153,7 @@ export const api = {
   games: (params) => request(`/games/?${params}`),
   game: (id) => request(`/games/${id}/`),
   gameReviews: (id) => request(`/games/${id}/reviews/`),
+  setReviewHelpful: (id, helpful) => request(`/reviews/${id}/helpful/`, { method: helpful ? 'PUT' : 'DELETE' }),
   createReview: (body) => request('/reviews/', { method: 'POST', body }),
   updateReview: (id, body) => request(`/reviews/${id}/`, { method: 'PATCH', body }),
   deleteReview: (id) => request(`/reviews/${id}/`, { method: 'DELETE' }),
